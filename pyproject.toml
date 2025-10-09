@@ -30,8 +30,8 @@ pytorch = ["lightning>=2.4.0", "torchvision>=0.19.1", "torch_tb_profiler>=0.4.3"
 [project.scripts]
 run = "mllab:main"
 
-[tool.uv]
-dev-dependencies = ["pytest>=8.3"]
+[dependency-groups]
+dev = ["pytest>=8.3"]
 
 [tool.ruff.lint]
 ignore = ["E731", "E741"]
