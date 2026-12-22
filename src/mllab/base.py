@@ -80,13 +80,12 @@ class DataLoadersFactory():
         self.num_workers = self.module.config.get('num_workers', min((os.cpu_count() or 1) - 1, MAX_WORKERS))
         self.batch_size = self.module.config.get('batch_size') if scope == Scope.TRAIN else 1
         self.is_training = scope == Scope.TRAIN
-    def __call__(self, sampler=None, batch_size=None, **kwargs):
-        batch_size = batch_size or self.batch_size
+    def __call__(self, sampler=None):
         dataloaders = [
             DataLoader(
                 TorchDataset(subset),
                 sampler=sampler,
-                batch_size=batch_size,
+                batch_size=self.batch_size,
                 shuffle=self.is_training,
                 drop_last=self.is_training,
                 num_workers=self.num_workers,
@@ -101,13 +100,13 @@ class StepFunctionFactory:
         self.module = module
         self.scope = scope
         self.cycle_names = cycle_names
+        self.batch_size = self.module.config.get('batch_size') if scope == Scope.TRAIN else 1
     def __call__(self, batch, batch_idx, dataloader_idx=0):
         batch = self.module(batch, scope=self.scope)
         name = self.cycle_names[dataloader_idx]
-        batch_size = batch['input'].shape[0]
         self.module.log_dict({
             f'{name}_{metric}': batch.get(metric) for metric in self.module.metrics
-        }, add_dataloader_idx=False, on_epoch=True, on_step=False, batch_size=batch_size)
+        }, add_dataloader_idx=False, on_epoch=True, on_step=False, batch_size=self.batch_size)
         return batch
 
 
