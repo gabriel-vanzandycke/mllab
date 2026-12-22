@@ -42,6 +42,7 @@ class NormalizeInput(Operation):
         self.register_buffer('mean', torch.tensor(mean).view(1, 3, 1, 1))
         self.register_buffer('std', torch.tensor(std).view(1, 3, 1, 1))
     def forward(self, batch):
+        batch['_input'] = batch['input']
         if batch['input'].dtype == torch.uint8:
              batch['input'] = batch['input'].float() / 255.0
         batch['input'] = (batch['input'] - self.mean) / self.std
