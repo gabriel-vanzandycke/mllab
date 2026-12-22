@@ -1,0 +1,68 @@
+# MLLab
+
+Machine-learning experimentation library providing a task-agnostic framework to support task-specific projects. It implements config loading, data loaders, training loops, logging, checkpointing, and profiling leveraging PyTorch Lightning.
+
+In this library, each step of the training loop runs a sequence of operations (implementing `mllab.operations.Operation`) that mutate a shared `batch` dict in place performing data-augmentation, forward pass and metrics computation. This avoids rigid function signatures, making it easy to add, swap, or toggle operations from the config.
+
+## Usage
+
+Add `mllab` as a dependency of your task-specific project with:
+
+```bash
+uv add "mllab[pytorch,wandb] @ git+https://github.com/gabriel-vanzandycke/mllab"
+```
+
+Implement necessary datasets, models, losses, and metrics objects with the following layout:
+
+```
+<project>/
+  configs/<task>.py   # experiment config (one per experiment)
+  tasks/<task>.py     # task-specific operations (targets, losses, metrics, decoding)
+  models/             # reusable backbones and layers (non-task-specific)
+```
+
+> The config file must define the following keys:
+>
+> - `subsets`: a dictionary mapping `'train'`, `'val'`, and `'test'` to dicts mapping subset names to `mlworkflow.Dataset` objects.
+> - `operations`: the operations mutating the dataset batches to provide a scalar `'loss'` for supervision.
+> - `optimizer`, `optimizer_kwargs`: optimizer class and kwargs (e.g. `torch.optim.Adam`, `{'lr': 1e-3}` )
+> - `batch_size`: training batch size (evaluation uses `1`)
+
+And run your experiment with:
+
+```
+python -m mllab configs/<task>.py [--epochs N] [--kwargs "k=v;..."]
+```
+
+## Example
+
+`configs/segmentation.py` in a task project:
+
+```python
+import torch
+import mllab.operations
+import tasks.segmentation
+
+batch_size = 16
+lr = 1e-3
+subsets = tasks.segmentation.build_subsets()  # {'train': {'train': ds}, 'val': {'val': ds}, 'test': {'test': ds}}
+
+operations = [
+    mllab.operations.Permute(),                    # NHWC -> NCHW
+    mllab.operations.NormalizeInput(),
+    mllab.operations.MobilenetV3Backbone(num_classes=2),  # writes batch['logits']
+    mllab.operations.ComputeLoss(torch.nn.CrossEntropyLoss(reduction='none')),
+    mllab.operations.ReduceLoss(),                 # batch['loss'] -> scalar
+]
+
+optimizer = torch.optim.Adam
+optimizer_kwargs = {'lr': lr}
+```
+
+## How it works
+
+- **Config**: a Python file parsed by [`astconfig`](https://github.com/gabriel-vanzandycke/astconfig). Top-level globals are experiment parameters, overridable via `--kwargs`, can import local modules (`tasks.`*, `models.*`).
+- **Operations**: `mllab.operations.Operation` subclasses (`nn.Module`) whose `forward(batch)` mutates the shared `batch` dict in place. Each op has a `scope` (`mllab.Scope`: `TRAIN`, `VAL`, `TEST`, `PREDICT`, default `ALL`) controlling when it runs; `None` entries are skipped.
+- **Lazy batch**: `LazyBatch` wraps each batch dict and moves tensors to the target device only on access, avoiding transfers for unread keys.
+- **Training loop**: `mllab.PyConfigModule` wraps the config as a Lightning module, creates one dataloader per subset entry, runs matching-scope operations per step,  
+and logs scalar `batch['loss']` per epoch as `<subset_name>_loss`. Checkpoints go to `results/checkpoints`, logs to W&B by default, and `--profile [N]` traces to `results/tensorboard`.
