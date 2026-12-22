@@ -6,13 +6,20 @@ from lightning.pytorch import LightningModule
 from torch.utils.data import DataLoader
 import torch.nn as nn
 
-from astconfig import DictObject
-
 from mllab.utils import TorchDataset
 from torch.profiler import record_function
 
 
 MAX_WORKERS = 8
+
+class DictObject(dict):
+    def __getattr__(self, name):
+        if name in dir(self):
+            raise AttributeError(f"{name} cannot be retrieved as attribute. Use '[{name}]' instead")
+        try:
+            return self[name]
+        except KeyError:
+            raise AttributeError(f"'{self.__class__.__name__}' object has no attribute '{name}'")
 
 class Scope(IntFlag):
     TRAIN   = 1
@@ -37,7 +44,7 @@ class PyConfigModule(LightningModule):
         self.test_dataloader    = DataLoadersFactory(self, Scope.TEST,  self.config.subsets['test'])
         self.predict_dataloader = DataLoadersFactory(self, Scope.PREDICT,  self.config.subsets['test'])
 
-        #config = {k:v for k,v in config.items() if k not in ['operations']} # operations fails when using a profiler
+        #config = {k:v for k,v in config.items() if k not in ['operations', 'subsets']} # operations fails when using a profiler
         self.save_hyperparameters(config)
 
     @property
