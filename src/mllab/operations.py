@@ -56,12 +56,15 @@ class MobilenetV3Backbone(Operation):
         batch["logits"] = self.model(batch["input"])['out']
 
 
-class SumLosses(Operation):
-    def __init__(self, loss_weights):
-        super().__init__()  # Initialize nn.Module
-        self.loss_weights = loss_weights
+class SumWeighted(Operation):
+    """Sum available batch tensors keyed by weights and store the result in batch[name]."""
+    def __init__(self, name, weights):
+        super().__init__()
+        self.name = name
+        self.weights = weights
+
     def forward(self, batch):
-        batch['loss'] = sum([batch[name]*w for name, w in self.loss_weights.items() if name in batch])
+        batch[self.name] = sum(batch[key] * weight for key, weight in self.weights.items() if key in batch)
 
 
 class ComputeLoss(Operation):

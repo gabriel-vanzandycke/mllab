@@ -24,9 +24,9 @@ Consumer projects implement only task-specific code (configs, operations, models
 - `base.PyConfigModule`: builds the model from `config.operations`, runs matching-scope ops sequentially per step, one dataloader per subset entry,
   logs `f"{subset_name}_{metric}"` per epoch for `metrics` (default `['loss']`; `batch['loss']` must be a scalar).
 - `base.LazyBatch`: dict moving tensors to device only on access (avoids transfers for unread keys). `utils`: `TorchDataset`, `LazyList`, `GeneratorBackedCache`, `find`.
-- `operations.*`: generic reusable ops (`Lambda`, `SumLosses`, `ReduceLoss`, `ComputeLoss`, `MaskLoss`, normalization, augmentation, ...).
+- `operations.*`: generic reusable ops (`Lambda`, `SumWeighted`, `ReduceLoss`, `ComputeLoss`, `MaskLoss`, normalization, augmentation, ...).
 - `__main__.py`: CLI (`filename`, `--epochs`, `--kwargs`, `--profile [N]`, default `10`) → `Config` → `PyConfigModule` → `Trainer.fit`
-  (checkpoints in `results/checkpoints`, W&B logger by default, profile traces in `results/tensorboard`).
+  (CSV metrics and checkpoints in `results/<task>/<run>/` by default, profile traces in `results/tensorboard`).
 
 ## Rules
 - No task-, dataset- or domain-specific code: it belongs to consumer projects.

@@ -9,7 +9,7 @@ In this library, each step of the training loop runs a sequence of operations (i
 Add `mllab` as a dependency of your task-specific project with:
 
 ```bash
-uv add "mllab[pytorch,wandb] @ git+https://github.com/gabriel-vanzandycke/mllab"
+uv add "mllab[pytorch] @ git+https://github.com/gabriel-vanzandycke/mllab"
 ```
 
 Implement necessary datasets, models, losses, and metrics objects with the following layout:
@@ -65,4 +65,4 @@ optimizer_kwargs = {'lr': lr}
 - **Operations**: `mllab.operations.Operation` subclasses (`nn.Module`) whose `forward(batch)` mutates the shared `batch` dict in place. Each op has a `scope` (`mllab.Scope`: `TRAIN`, `VAL`, `TEST`, `PREDICT`, default `ALL`) controlling when it runs; `None` entries are skipped.
 - **Lazy batch**: `LazyBatch` wraps each batch dict and moves tensors to the target device only on access, avoiding transfers for unread keys.
 - **Training loop**: `mllab.PyConfigModule` wraps the config as a Lightning module, creates one dataloader per subset entry, runs matching-scope operations per step,  
-and logs scalar `batch['loss']` per epoch as `<subset_name>_loss`. Checkpoints go to `results/checkpoints`, logs to W&B by default, and `--profile [N]` traces to `results/tensorboard`.
+and logs scalar `batch['loss']` per epoch as `<subset_name>_loss`. By default, CSV metrics and checkpoints go to `results/<task>/<run>/`; `--profile [N]` writes traces to `results/tensorboard`.
