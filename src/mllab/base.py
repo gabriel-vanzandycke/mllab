@@ -49,7 +49,7 @@ class PyConfigModule(LightningModule):
 
     @property
     def metrics(self):
-        return ['loss']
+        return self.config.get("metrics", ["loss"])
 
     def forward(self, batch, scope):
         for operation in self.operations:
@@ -105,7 +105,7 @@ class StepFunctionFactory:
         batch = self.module(batch, scope=self.scope)
         name = self.cycle_names[dataloader_idx]
         self.module.log_dict({
-            f'{name}_{metric}': batch.get(metric) for metric in self.module.metrics
+            f'{name}_{metric}': batch.get(metric) for metric in self.module.metrics if metric in batch
         }, add_dataloader_idx=False, on_epoch=True, on_step=False, batch_size=self.batch_size)
         return batch
 
