@@ -8,6 +8,7 @@ import sys
 from uuid import uuid4
 
 import dotenv
+from lightning.pytorch.callbacks import ModelCheckpoint
 from lightning.pytorch.loggers import CSVLogger
 from lightning.pytorch.trainer import Trainer
 from lightning.pytorch.profilers import PyTorchProfiler
@@ -59,7 +60,19 @@ if __name__ == "__main__":
     else:
         job_id = os.environ.get("SLURM_JOB_ID")
         version = f"slurm-{job_id}-{processkey}" if job_id else f"{processkey}-{uuid4().hex[:8]}"
+        if config.get("run_name"):
+            version += f"-{config['run_name']}"
         logger = CSVLogger(save_dir="results", name=project_name, version=version)
+
+    # Stages can share modules by reference, but use independent optimizers and logs.
+    pretraining = config.pop("pretraining", None)
+    if pretraining and not args.profile:
+        pretrain_logger = CSVLogger(save_dir=logger.log_dir, name="pretraining", version="")
+        Trainer(logger=pretrain_logger, max_epochs=pretraining["epochs"], **kwargs).fit(PyConfigModule(pretraining))
+    del pretraining
+
+    if not args.profile and "checkpoint_kwargs" in config:
+        kwargs["callbacks"] = [ModelCheckpoint(**config["checkpoint_kwargs"])]
 
     trainer = Trainer(
         logger=logger,
