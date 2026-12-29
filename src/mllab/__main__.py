@@ -8,7 +8,6 @@ import sys
 from uuid import uuid4
 
 import dotenv
-from lightning.pytorch.callbacks import ModelCheckpoint
 from lightning.pytorch.loggers import CSVLogger
 from lightning.pytorch.trainer import Trainer
 from lightning.pytorch.profilers import PyTorchProfiler
@@ -34,7 +33,10 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     config = Config(find(args.filename))
-    config.update(";".join(itertools.chain(*args.kwargs)))
+    overrides = list(itertools.chain.from_iterable(args.kwargs))
+    if args.epochs is not None and "epochs" in config:
+        overrides.append(f"epochs={args.epochs}")  # Recompute dependent expressions such as T_max.
+    config.update(";".join(overrides))
 
     processkey = datetime.datetime.now().strftime("%Y%m%dT%H%M%S")
     project_name = os.path.splitext(os.path.basename(args.filename))[0]
@@ -68,15 +70,17 @@ if __name__ == "__main__":
     pretraining = config.pop("pretraining", None)
     if pretraining and not args.profile:
         pretrain_logger = CSVLogger(save_dir=logger.log_dir, name="pretraining", version="")
-        Trainer(logger=pretrain_logger, max_epochs=pretraining["epochs"], **kwargs).fit(PyConfigModule(pretraining))
+        pretrain_callbacks = [cb for cb in (pretraining.pop("callbacks", None) or ()) if cb is not None] or None
+        Trainer(logger=pretrain_logger, max_epochs=pretraining["epochs"], callbacks=pretrain_callbacks, **kwargs).fit(PyConfigModule(pretraining))
     del pretraining
 
-    if not args.profile and "checkpoint_kwargs" in config:
-        kwargs["callbacks"] = [ModelCheckpoint(**config["checkpoint_kwargs"])]
+    callbacks = [cb for cb in (config.pop("callbacks", None) or ()) if cb is not None]
+    if not args.profile and callbacks:
+        kwargs["callbacks"] = callbacks
 
     trainer = Trainer(
         logger=logger,
-        max_epochs=args.epochs,
+        max_epochs=args.epochs if args.epochs is not None else config.get("epochs"),
         default_root_dir="results/checkpoints",
         **kwargs
     )

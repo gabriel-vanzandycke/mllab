@@ -3,8 +3,8 @@ from enum import IntFlag
 import os
 
 from lightning.pytorch import LightningModule
-from torch.utils.data import DataLoader
 import torch.nn as nn
+from torch.utils.data import DataLoader
 
 from mllab.utils import TorchDataset
 from torch.profiler import record_function
@@ -62,7 +62,16 @@ class PyConfigModule(LightningModule):
         return self(batch, scope=Scope.PREDICT)
 
     def configure_optimizers(self):
-        return self.config.optimizer(self.parameters(), **self.config.optimizer_kwargs)
+        optimizer = self.config.optimizer(self.parameters())
+        scheduler = self.config.get("scheduler")
+        if scheduler is None:
+            return optimizer
+        # The dict keeps Lightning options (e.g. monitor for ReduceLROnPlateau) separate from PyTorch scheduler arguments.
+        if isinstance(scheduler, dict):
+            scheduler = {**scheduler, "scheduler": scheduler["scheduler"](optimizer)}
+        else:
+            scheduler = scheduler(optimizer)
+        return {"optimizer": optimizer, "lr_scheduler": scheduler}
 
     def transfer_batch_to_device(self, batch, device, dataloader_idx):
         return LazyBatch(batch, device=device)

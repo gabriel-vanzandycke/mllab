@@ -25,7 +25,7 @@ Implement necessary datasets, models, losses, and metrics objects with the follo
 >
 > - `subsets`: a dictionary mapping `'train'`, `'val'`, and `'test'` to dicts mapping subset names to `mlworkflow.Dataset` objects.
 > - `operations`: the operations mutating the dataset batches to provide a scalar `'loss'` for supervision.
-> - `optimizer`, `optimizer_kwargs`: optimizer class and kwargs (e.g. `torch.optim.Adam`, `{'lr': 1e-3}` )
+> - `optimizer`: callable accepting model parameters (e.g. `partial(torch.optim.Adam, lr=1e-3)`)
 > - `batch_size`: training batch size (evaluation uses `1`)
 
 And run your experiment with:
@@ -39,6 +39,8 @@ python -m mllab configs/<task>.py [--epochs N] [--kwargs "k=v;..."]
 `configs/segmentation.py` in a task project:
 
 ```python
+from functools import partial
+
 import torch
 import mllab.operations
 import tasks.segmentation
@@ -55,9 +57,13 @@ operations = [
     mllab.operations.ReduceLoss(),                 # batch['loss'] -> scalar
 ]
 
-optimizer = torch.optim.Adam
-optimizer_kwargs = {'lr': lr}
+epochs = 40
+optimizer = partial(torch.optim.Adam, lr=lr)
+scheduler = partial(torch.optim.lr_scheduler.CosineAnnealingLR, T_max=epochs, eta_min=.01 * lr)
 ```
+
+`--epochs` overrides `epochs` and recomputes dependent arguments such as `T_max`. Omit `scheduler` or set it to `None` for constant LR.
+For Lightning options, use e.g. `scheduler = dict(scheduler=partial(torch.optim.lr_scheduler.ReduceLROnPlateau, patience=4), monitor="validation_loss")`.
 
 ## How it works
 
