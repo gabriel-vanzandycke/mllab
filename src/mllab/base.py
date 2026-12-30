@@ -23,12 +23,11 @@ class DictObject(dict):
 def resolve_stages(config):
     """Evaluate each stage's overrides independently against the CLI-adjusted config."""
     plan = config.get("stages") or {"main": {}}
-    stages = {}
-    for name, overrides in plan.items():
-        if overrides is not None:
-            stage = config if not overrides and name == next(reversed(plan)) else config | overrides
-            stages[name] = {k: v for k, v in stage.items() if k != "stages"}
-    return stages
+    last = next(reversed(plan))
+    # None skips a stage. Only a final {} reuses the built config; `config | opts` builds fresh modules.
+    stages = {name: config if name == last and not opts else config | opts for name, opts in plan.items() if opts is not None}
+    # Each fit gets its settings, not the experiment-wide stage plan.
+    return {name: {k: v for k, v in stage.items() if k != "stages"} for name, stage in stages.items()}
 
 class Scope(IntFlag):
     TRAIN   = 1
