@@ -24,7 +24,7 @@ license = {text = "LGPL"}
 urls.Homepage = "https://github.com/gabriel-vanzandycke/mllab"
 
 [project.optional-dependencies]
-pytorch = ["lightning>=2.4.0", "torchvision>=0.19.1", "torch_tb_profiler>=0.4.3"]
+pytorch = ["lightning>=2.4.0", "torchvision>=0.19.1"]
 
 [project.scripts]
 run = "mllab:main"

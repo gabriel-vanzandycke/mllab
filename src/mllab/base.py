@@ -7,7 +7,6 @@ import torch.nn as nn
 from torch.utils.data import DataLoader
 
 from mllab.utils import TorchDataset
-from torch.profiler import record_function
 
 
 MAX_WORKERS = 8
@@ -21,6 +20,16 @@ class DictObject(dict):
         except KeyError:
             raise AttributeError(f"'{self.__class__.__name__}' object has no attribute '{name}'")
 
+def resolve_stages(config):
+    """Evaluate each stage's overrides independently against the CLI-adjusted config."""
+    plan = config.get("stages") or {"main": {}}
+    stages = {}
+    for name, overrides in plan.items():
+        if overrides is not None:
+            stage = config if not overrides and name == next(reversed(plan)) else config | overrides
+            stages[name] = {k: v for k, v in stage.items() if k != "stages"}
+    return stages
+
 class Scope(IntFlag):
     TRAIN   = 1
     VAL     = 2
@@ -33,7 +42,8 @@ class PyConfigModule(LightningModule):
     def __init__(self, config):
         super().__init__()
         self.config = DictObject(config)
-        self.operations = nn.ModuleList(self.config.operations) # Modules should be initialized in LightningModule __init__
+        ops = self.config.operations
+        self.operations = nn.ModuleList((op for op in ops.values() if op is not None) if isinstance(ops, dict) else ops)
 
         self.training_step   = StepFunctionFactory(self, Scope.TRAIN, list(self.config.subsets['train'].keys()))
         self.validation_step = StepFunctionFactory(self, Scope.VAL,   list(self.config.subsets['val'].keys()))
@@ -44,7 +54,6 @@ class PyConfigModule(LightningModule):
         self.test_dataloader    = DataLoadersFactory(self, Scope.TEST,  self.config.subsets['test'])
         self.predict_dataloader = DataLoadersFactory(self, Scope.PREDICT,  self.config.subsets['test'])
 
-        #config = {k:v for k,v in config.items() if k not in ['operations', 'subsets']} # operations fails when using a profiler
         self.save_hyperparameters(config)
 
     @property
@@ -53,9 +62,8 @@ class PyConfigModule(LightningModule):
 
     def forward(self, batch, scope):
         for operation in self.operations:
-            with record_function(operation.__class__.__name__):
-                if operation is not None and operation.scope & scope:
-                    operation(batch)
+            if operation is not None and operation.scope & scope:
+                operation(batch)
         return batch
 
     def predict_step(self, batch, batch_idx):
